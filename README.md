@@ -39,6 +39,10 @@ Das Skript prüft Format, Lints, Tests und bekannte Sicherheitslücken der Abhä
 
 ## Changelog
 
+### 0.1.1 (2026-12-15)
+
+- Image mit Beschreibung (OCI-Labels), cosign-Signatur und Abhängigkeitsliste für den CVE-Scan der Registry (cargo auditable)
+
 ### 0.1.0 (2026-12-15)
 
 - Erste Version: Anmeldung über OpenID Connect (Authorization Code Flow mit PKCE) mit signiertem Sitzungs-Cookie, optional nur für eine Gruppe
