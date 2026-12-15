@@ -1,8 +1,10 @@
 FROM docker.io/library/rust:1.100-alpine3.25 AS tools
 RUN rustup component add rustfmt clippy
-# Prüft die Abhängigkeiten gegen die RustSec-Datenbank bekannter Sicherheitslücken
+# cargo-audit prüft die Abhängigkeiten gegen die RustSec-Datenbank bekannter Sicherheitslücken.
+# cargo-auditable schreibt die Liste der Abhängigkeiten ins Binary. Nur so erkennt der
+# Schwachstellen-Scan der Registry (Trivy), welche Rust-Pakete im Image stecken.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    cargo install cargo-audit --locked
+    cargo install cargo-audit cargo-auditable --locked
 
 FROM tools AS source
 WORKDIR /src
@@ -28,10 +30,17 @@ FROM source AS build
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/target \
     touch src/main.rs \
-    && cargo build --release --locked \
+    && cargo auditable build --release --locked \
     && cp /target/release/auth /auth
 
 FROM scratch AS runtime
+# Beschreibung für die Registry. Version, Commit und Zeitpunkt ergänzt build.sh.
+LABEL org.opencontainers.image.title="auth" \
+      org.opencontainers.image.description="Anmeldung für die Oberflächen von immobilien-stack über OpenID Connect (z. B. Pocket ID) unter /auth/. Setzt ein signiertes Sitzungscookie, braucht keine Datenbank." \
+      org.opencontainers.image.source="https://github.com/TimSchirrmacher/auth" \
+      org.opencontainers.image.url="https://github.com/TimSchirrmacher/auth#readme" \
+      org.opencontainers.image.documentation="https://github.com/TimSchirrmacher/auth#readme" \
+      org.opencontainers.image.vendor="Tim Schirrmacher"
 COPY --from=build /auth /auth
 USER 65532:65532
 EXPOSE 8080

@@ -35,7 +35,7 @@ Beim Start prüft auth, ob der Identity Provider erreichbar ist, und schreibt da
 ./build.sh major "Inkompatible Änderung"   # 0.2.0 -> 1.0.0
 ```
 
-Das Skript prüft Format, Lints, Tests und bekannte Sicherheitslücken der Abhängigkeiten (`cargo audit`), baut und pusht nach `registry.vmtim.uk/auth` und trägt die Version unten im Changelog ein. Alles läuft in Containern.
+Das Skript prüft Format, Lints, Tests und bekannte Sicherheitslücken der Abhängigkeiten (`cargo audit`), baut und pusht nach `registry.vmtim.uk/auth`, signiert das Image mit cosign ([Schlüssel einrichten](https://github.com/TimSchirrmacher/immobilien-stack#images-signieren)) und trägt die Version unten im Changelog ein. Alles läuft in Containern.
 
 ## Changelog
 
