@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} – Immobilien</title>
+<link rel="stylesheet" href="/auth/static/app.css">
+</head>
+<body>
+<header class="top"><span class="brand">Immobilien</span></header>
+<main class="narrow">
+<div class="panel stack">
+  <h1>{{ title }}</h1>
+  <p>{{ text }}</p>
+  {% if let Some(issuer) = issuer %}
+  <p class="hint">Beim Anmeldedienst bleibst du angemeldet, „Wieder anmelden“ geht deshalb ohne Passkey.
+    Dort ganz abmelden: <a href="{{ issuer }}">{{ issuer }}</a></p>
+  {% endif %}
+  <div class="actions"><a class="button" href="{{ link }}">{{ link_label }}</a></div>
+</div>
+</main>
+</body>
+</html>
