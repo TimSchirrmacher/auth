@@ -304,6 +304,17 @@ async fn css() -> Response {
         .into_response()
 }
 
+async fn favicon() -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml"),
+            (header::CACHE_CONTROL, "private, max-age=86400"),
+        ],
+        include_str!("../static/favicon.svg"),
+    )
+        .into_response()
+}
+
 pub async fn serve(config: Config) -> Result<()> {
     let state = Arc::new(AppState {
         client: Client::new(&config),
@@ -327,6 +338,7 @@ pub async fn serve(config: Config) -> Result<()> {
         )
         .route("/auth/health", get(|| async { StatusCode::OK }))
         .route("/auth/static/app.css", get(css))
+        .route("/auth/static/favicon.svg", get(favicon))
         .fallback(|| async { (StatusCode::NOT_FOUND, "Diese Seite gibt es nicht.") })
         .layer(middleware::from_fn(guard))
         .with_state(state);
