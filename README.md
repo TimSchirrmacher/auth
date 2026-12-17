@@ -39,6 +39,10 @@ Das Skript prüft Format, Lints, Tests und bekannte Sicherheitslücken der Abhä
 
 ## Changelog
 
+### 0.1.2 (2026-12-17)
+
+- Haus-Symbol als Favicon im Browser-Tab
+
 ### 0.1.1 (2026-12-15)
 
 - Image mit Beschreibung (OCI-Labels), cosign-Signatur und Abhängigkeitsliste für den CVE-Scan der Registry (cargo auditable)
