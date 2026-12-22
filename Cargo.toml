@@ -2,23 +2,17 @@
 name = "auth"
 edition = "2024"
 publish = false
+description = "Anmeldung für die Oberflächen von immobilien-stack über OpenID Connect (z. B. Pocket ID) unter /auth/. Setzt ein signiertes Sitzungscookie, braucht keine Datenbank."
 
 [dependencies]
 anyhow = "1"
+common = { path = "../immobilien-stack/common", features = ["http"] }
 askama = "0.14"
 axum = { version = "0.8", default-features = false, features = ["http1", "query", "tokio"] }
 base64 = "0.23"
 getrandom = "0.4"
-hmac = "0.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.11"
 tokio = { version = "1", features = ["macros", "net", "rt", "signal", "time"] }
+sha2 = "0.11"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-
-[profile.release]
-opt-level = "s"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true

@@ -1,13 +1,8 @@
 //! Anmelden, Rückkehr vom Identity Provider und Abmelden unter /auth/.
 
-use std::{
-    io::{Read, Write},
-    net::{Ipv4Addr, TcpStream},
-    sync::Arc,
-    time::Duration,
-};
+use std::{net::Ipv4Addr, sync::Arc};
 
-use anyhow::{Context, Result, bail};
+use anyhow::Result;
 use askama::Template;
 use axum::{
     Router,
@@ -17,17 +12,22 @@ use axum::{
     response::{AppendHeaders, Html, IntoResponse, Redirect, Response},
     routing::get,
 };
+use common::{
+    http::{BASIS_CSS, favicon, is_same_origin, local_path, shutdown_signal, static_file},
+    session::{SESSION_COOKIE, cookie, now},
+};
 use serde::Deserialize;
-use tokio::signal::unix::{SignalKind, signal};
 
 use crate::{
     config::Config,
     oidc::{self, Client, Identity},
-    session::{self, LOGIN_COOKIE, Login, SESSION_COOKIE, Session},
+    session::{self, LOGIN_COOKIE, Login, Session},
 };
 
 /// So lange darf die Anmeldung beim Identity Provider dauern
 const LOGIN_SECONDS: u64 = 600;
+
+const CSS: &str = "text/css; charset=utf-8";
 
 const SECURITY_HEADERS: [(HeaderName, &str); 5] = [
     (
@@ -57,16 +57,6 @@ struct MessagePage<'a> {
     link: String,
     link_label: &'a str,
     issuer: Option<&'a str>,
-}
-
-/// Ziel nach der Anmeldung: nur Pfade dieser Website, damit niemand über einen
-/// präparierten Link auf eine fremde Seite weiterleiten kann.
-fn local_path(target: &str) -> Option<&str> {
-    let is_local = target.starts_with('/')
-        && !target.starts_with("//")
-        && !target.contains('\\')
-        && !target.chars().any(char::is_control);
-    is_local.then_some(target)
 }
 
 fn login_link(target: &str) -> String {
@@ -105,7 +95,7 @@ async fn login(State(state): State<Shared>, Query(query): Query<LoginQuery>) -> 
     let started = tokio::task::spawn_blocking(move || -> Result<(String, String)> {
         let provider = worker.client.discover()?;
         let login = Login {
-            expires: session::now() + LOGIN_SECONDS,
+            expires: now() + LOGIN_SECONDS,
             state: oidc::random()?,
             nonce: oidc::random()?,
             verifier: oidc::random()?,
@@ -162,8 +152,8 @@ async fn callback(
     headers: HeaderMap,
     Query(query): Query<CallbackQuery>,
 ) -> Response {
-    let Some(login) = session::cookie(&headers, LOGIN_COOKIE)
-        .and_then(|value| Login::decode(&state.secret, value))
+    let Some(login) =
+        cookie(&headers, LOGIN_COOKIE).and_then(|value| Login::decode(&state.secret, value))
     else {
         return failure(
             StatusCode::BAD_REQUEST,
@@ -214,7 +204,7 @@ async fn callback(
     };
     eprintln!("Angemeldet: {} ({})", identity.name, identity.subject);
     let session = Session {
-        expires: session::now() + state.session_seconds,
+        expires: now() + state.session_seconds,
         subject: identity.subject,
         name: identity.name,
     };
@@ -275,46 +265,6 @@ async fn guard(request: Request, next: Next) -> Response {
     response
 }
 
-fn is_same_origin(headers: &HeaderMap) -> bool {
-    if let Some(site) = headers.get("sec-fetch-site") {
-        return matches!(site.as_bytes(), b"same-origin" | b"none");
-    }
-    let Some(origin) = headers.get(header::ORIGIN) else {
-        return true;
-    };
-    let origin_host = origin
-        .to_str()
-        .ok()
-        .and_then(|origin| origin.split_once("://"))
-        .map(|(_, host)| host);
-    let host = headers
-        .get(header::HOST)
-        .and_then(|host| host.to_str().ok());
-    origin_host.is_some() && origin_host == host
-}
-
-async fn css() -> Response {
-    (
-        [
-            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
-            (header::CACHE_CONTROL, "private, max-age=3600"),
-        ],
-        include_str!("../static/app.css"),
-    )
-        .into_response()
-}
-
-async fn favicon() -> Response {
-    (
-        [
-            (header::CONTENT_TYPE, "image/svg+xml"),
-            (header::CACHE_CONTROL, "private, max-age=86400"),
-        ],
-        include_str!("../static/favicon.svg"),
-    )
-        .into_response()
-}
-
 pub async fn serve(config: Config) -> Result<()> {
     let state = Arc::new(AppState {
         client: Client::new(&config),
@@ -337,8 +287,15 @@ pub async fn serve(config: Config) -> Result<()> {
             get(|| async { Redirect::to("/") }).post(logout),
         )
         .route("/auth/health", get(|| async { StatusCode::OK }))
-        .route("/auth/static/app.css", get(css))
-        .route("/auth/static/favicon.svg", get(favicon))
+        .route(
+            "/auth/static/basis.css",
+            get(|| async { static_file(CSS, BASIS_CSS) }),
+        )
+        .route(
+            "/auth/static/app.css",
+            get(|| async { static_file(CSS, include_str!("../static/app.css")) }),
+        )
+        .route("/auth/static/favicon.svg", get(|| async { favicon() }))
         .fallback(|| async { (StatusCode::NOT_FOUND, "Diese Seite gibt es nicht.") })
         .layer(middleware::from_fn(guard))
         .with_state(state);
@@ -348,46 +305,4 @@ pub async fn serve(config: Config) -> Result<()> {
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
-}
-
-async fn shutdown_signal() {
-    let Ok(mut terminate) = signal(SignalKind::terminate()) else {
-        return std::future::pending().await;
-    };
-    tokio::select! {
-        _ = terminate.recv() => {}
-        _ = tokio::signal::ctrl_c() => {}
-    }
-}
-
-/// Für den Healthcheck im Container: das Image hat kein curl.
-pub fn health_check(path: &str) -> Result<()> {
-    let port = crate::config::port()?;
-    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
-        .context("Anmeldedienst nicht erreichbar")?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    write!(stream, "GET {path} HTTP/1.0\r\nHost: localhost\r\n\r\n")?;
-    let mut response = [0u8; 12];
-    stream.read_exact(&mut response)?;
-    if !response.ends_with(b" 200") {
-        bail!(
-            "Healthcheck fehlgeschlagen: {}",
-            String::from_utf8_lossy(&response)
-        );
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn allows_only_local_targets() {
-        assert_eq!(local_path("/umsaetze/?a=1"), Some("/umsaetze/?a=1"));
-        assert_eq!(local_path("//evil.example"), None);
-        assert_eq!(local_path("https://evil.example"), None);
-        assert_eq!(local_path("/\\evil.example"), None);
-        assert_eq!(local_path("/a\nb"), None);
-    }
 }

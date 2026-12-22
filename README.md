@@ -29,13 +29,11 @@ Beim Start prüft auth, ob der Identity Provider erreichbar ist, und schreibt da
 
 ## Neue Version bauen
 
-```sh
-./build.sh "Was sich geändert hat"         # 0.1.0 -> 0.1.1
-./build.sh minor "Neue Funktion"           # 0.1.1 -> 0.2.0
-./build.sh major "Inkompatible Änderung"   # 0.2.0 -> 1.0.0
-```
+Gebaut wird mit dem Skript aus [immobilien-stack](https://github.com/TimSchirrmacher/immobilien-stack#neue-version-eines-service-bauen), das Repo muss daneben liegen. Dort steht auch der gemeinsame Code (`common`).
 
-Das Skript prüft Format, Lints, Tests und bekannte Sicherheitslücken der Abhängigkeiten (`cargo audit`), baut und pusht nach `registry.vmtim.uk/auth`, signiert das Image mit cosign ([Schlüssel einrichten](https://github.com/TimSchirrmacher/immobilien-stack#images-signieren)) und trägt die Version unten im Changelog ein. Alles läuft in Containern.
+```sh
+../immobilien-stack/build.sh auth "Was sich geändert hat"
+```
 
 ## Changelog
 

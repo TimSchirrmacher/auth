@@ -161,7 +161,7 @@ impl Client {
                 .context("id_token ist kein JWT")?,
         )
         .context("id_token ist kein JWT")?;
-        self.check(&claims, nonce, crate::session::now())
+        self.check(&claims, nonce, common::session::now())
             .map_err(anyhow::Error::msg)
     }
 
