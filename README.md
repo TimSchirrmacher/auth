@@ -37,6 +37,10 @@ Gebaut wird mit dem Skript aus [immobilien-stack](https://github.com/TimSchirrma
 
 ## Changelog
 
+### 0.1.3 (2026-12-22)
+
+- Interner Umbau: gemeinsamer Code kommt aus immobilien-stack
+
 ### 0.1.2 (2026-12-17)
 
 - Haus-Symbol als Favicon im Browser-Tab
