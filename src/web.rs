@@ -265,12 +265,16 @@ async fn guard(request: Request, next: Next) -> Response {
     response
 }
 
-pub async fn serve(config: Config) -> Result<()> {
-    let state = Arc::new(AppState {
-        client: Client::new(&config),
-        secret: config.session_secret,
+fn state(config: &Config) -> Shared {
+    Arc::new(AppState {
+        client: Client::new(config),
+        secret: config.session_secret.clone(),
         session_seconds: config.session_hours * 3600,
-    });
+    })
+}
+
+pub async fn serve(config: Config) -> Result<()> {
+    let state = state(&config);
 
     // Früher Hinweis im Log, falls der Identity Provider nicht erreichbar ist
     let check = state.clone();
@@ -279,7 +283,16 @@ pub async fn serve(config: Config) -> Result<()> {
         Err(error) => eprintln!("Warnung: {error:#}"),
     });
 
-    let app = Router::new()
+    let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, config.port)).await?;
+    eprintln!("Anmeldedienst läuft auf Port {}", config.port);
+    axum::serve(listener, app(state))
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+    Ok(())
+}
+
+fn app(state: Shared) -> Router {
+    Router::new()
         .route("/auth/anmelden", get(login))
         .route("/auth/callback", get(callback))
         .route(
@@ -298,11 +311,8 @@ pub async fn serve(config: Config) -> Result<()> {
         .route("/auth/static/favicon.svg", get(|| async { favicon() }))
         .fallback(|| async { (StatusCode::NOT_FOUND, "Diese Seite gibt es nicht.") })
         .layer(middleware::from_fn(guard))
-        .with_state(state);
-    let listener = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, config.port)).await?;
-    eprintln!("Anmeldedienst läuft auf Port {}", config.port);
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
-    Ok(())
+        .with_state(state)
 }
+
+#[cfg(test)]
+mod tests;
