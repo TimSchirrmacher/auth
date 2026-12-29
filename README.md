@@ -39,6 +39,11 @@ Gebaut wird mit dem Skript aus [immobilien-stack](https://github.com/TimSchirrma
 
 ## Changelog
 
+### 0.2.0 (2026-12-29)
+
+- Die Anmeldung gilt SESSION_HOURS nach der letzten Nutzung, höchstens SESSION_MAX_DAYS
+- Seite /auth/angemeldet für die Anmeldung in einem neuen Tab
+
 ### 0.1.3 (2026-12-22)
 
 - Interner Umbau: gemeinsamer Code kommt aus immobilien-stack
