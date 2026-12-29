@@ -29,6 +29,7 @@ fn starts_even_without_the_provider() {
         ("SESSION_SECRET", "zu kurz"),
         ("SESSION_HOURS", "0"),
         ("SESSION_HOURS", "721"),
+        ("SESSION_MAX_DAYS", "0"),
         ("PORT", "x"),
     ];
     check_config(EXE, &env, &wrong);

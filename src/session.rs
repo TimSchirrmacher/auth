@@ -1,52 +1,10 @@
-//! Inhalt der Cookies für Sitzung und laufende Anmeldung, signiert über common::session
+//! Inhalt des Cookies für die laufende Anmeldung, signiert über common::session. Die Sitzung
+//! selbst beschreibt common::session::Session.
 
-use common::session::{now, sign, verify};
+use common::session::{clean, now, sign, verify};
 
 /// Zustand zwischen Weiterleitung zum Identity Provider und Rückkehr
 pub const LOGIN_COOKIE: &str = "__Host-immobilien_login";
-
-pub fn set_cookie(name: &str, value: &str, max_age: u64) -> String {
-    format!("{name}={value}; Path=/; Max-Age={max_age}; HttpOnly; Secure; SameSite=Lax")
-}
-
-/// Zeilenumbrüche trennen die Felder im Cookie
-fn clean(value: &str) -> String {
-    value
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(200)
-        .collect()
-}
-
-pub struct Session {
-    pub expires: u64,
-    pub subject: String,
-    pub name: String,
-}
-
-impl Session {
-    pub fn encode(&self, secret: &[u8]) -> String {
-        let content = format!(
-            "{}\n{}\n{}",
-            self.expires,
-            clean(&self.subject),
-            clean(&self.name)
-        );
-        sign(secret, "session", &content)
-    }
-
-    #[cfg(test)]
-    pub fn decode(secret: &[u8], value: &str) -> Option<Self> {
-        let content = verify(secret, "session", value)?;
-        let mut fields = content.splitn(3, '\n');
-        let session = Self {
-            expires: fields.next()?.parse().ok()?,
-            subject: fields.next()?.to_owned(),
-            name: fields.next()?.to_owned(),
-        };
-        (session.expires > now()).then_some(session)
-    }
-}
 
 /// Was zwischen Weiterleitung und Rückkehr erhalten bleiben muss
 pub struct Login {
@@ -93,33 +51,35 @@ mod tests {
 
     const SECRET: &[u8] = b"0123456789abcdef0123456789abcdef";
 
-    fn session(expires: u64) -> Session {
-        Session {
+    fn login(expires: u64) -> Login {
+        Login {
             expires,
-            subject: "abc".into(),
-            name: "Tim\nS".into(),
+            state: "s".into(),
+            nonce: "n".into(),
+            verifier: "v".into(),
+            target: "/umsaetze/\n".into(),
         }
     }
 
     #[test]
-    fn accepts_own_session() {
-        let value = session(now() + 60).encode(SECRET);
-        let decoded = Session::decode(SECRET, &value).expect("gültig");
-        assert_eq!(decoded.subject, "abc");
-        assert_eq!(decoded.name, "TimS");
+    fn accepts_own_login() {
+        let value = login(now() + 60).encode(SECRET);
+        let decoded = Login::decode(SECRET, &value).expect("gültig");
+        assert_eq!((&*decoded.nonce, &*decoded.target), ("n", "/umsaetze/"));
     }
 
     #[test]
     fn rejects_expired_forged_or_foreign_cookies() {
-        assert!(Session::decode(SECRET, &session(now() - 1).encode(SECRET)).is_none());
-        let value = session(now() + 60).encode(SECRET);
-        assert!(Session::decode(b"another secret of at least 32 bytes", &value).is_none());
+        assert!(Login::decode(SECRET, &login(now() - 1).encode(SECRET)).is_none());
+        let value = login(now() + 60).encode(SECRET);
+        assert!(Login::decode(b"another secret of at least 32 bytes", &value).is_none());
         let (_, tag) = value.split_once('.').unwrap_or_default();
-        let forged = format!("{}.{tag}", URL_SAFE_NO_PAD.encode("99999999999\nadmin\nx"));
-        assert!(Session::decode(SECRET, &forged).is_none());
-        // Ein Login-Cookie ist keine Sitzung
-        let login = sign(SECRET, "login", "99999999999\nadmin\nx");
-        assert!(Session::decode(SECRET, &login).is_none());
-        assert!(Session::decode(SECRET, "kaputt").is_none());
+        let content = "99999999999\ns\nn\nv\n/";
+        let forged = format!("{}.{tag}", URL_SAFE_NO_PAD.encode(content));
+        assert!(Login::decode(SECRET, &forged).is_none());
+        // Ein Sitzungs-Cookie ist keine laufende Anmeldung
+        let session = sign(SECRET, "session", content);
+        assert!(Login::decode(SECRET, &session).is_none());
+        assert!(Login::decode(SECRET, "kaputt").is_none());
     }
 }

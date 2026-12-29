@@ -3,12 +3,9 @@
 use std::sync::Mutex;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use common::{
-    session::is_valid,
-    testing::{
-        Browser, Page,
-        server::{Request as Asked, Response as Answer, Server},
-    },
+use common::testing::{
+    Browser, Page,
+    server::{Request as Asked, Response as Answer, Server},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -62,6 +59,7 @@ fn browser(issuer: &str, group: Option<&str>) -> Browser {
         public_url: "https://immobilien.test".into(),
         session_secret: SECRET.to_vec(),
         session_hours: 12,
+        session_max_days: 30,
         port: 0,
     };
     Browser::new(app(state(&config))).logged_out()
@@ -173,8 +171,10 @@ async fn login_starts_a_session_and_returns() {
     let mut headers = HeaderMap::new();
     let line = format!("{SESSION_COOKIE}={value}");
     headers.insert(header::COOKIE, line.parse().unwrap());
-    assert!(is_valid(SECRET, &headers));
-    assert_eq!(Session::decode(SECRET, value).unwrap().name, "Erika Muster");
+    let session = Session::from_headers(SECRET, &headers).unwrap();
+    assert_eq!(session.name, "Erika Muster");
+    assert_eq!(session.seconds, 12 * 3600);
+    assert_eq!((session.limit - now() + 5) / 86400, 30);
     assert!(set_cookie(&page, LOGIN_COOKIE).starts_with("; Path=/; Max-Age=0"));
 
     // PKCE: Der Verifier passt zur Prüfsumme aus dem ersten Schritt
@@ -339,6 +339,8 @@ async fn logs_out_only_on_request_of_the_own_site() {
         .await;
     assert_eq!(page.status, StatusCode::FORBIDDEN);
     assert!(page.headers.get("set-cookie").is_none());
+    let page = setup.browser.get("/auth/angemeldet").await.ok();
+    page.shows("im anderen weiterarbeiten");
     let page = setup.browser.post("/auth/abmelden", &[]).await.ok();
     page.shows("Abgemeldet").shows("Wieder anmelden");
     assert!(set_cookie(&page, SESSION_COOKIE).starts_with("; Path=/; Max-Age=0"));

@@ -14,14 +14,14 @@ use axum::{
 };
 use common::{
     http::{BASIS_CSS, favicon, is_same_origin, local_path, shutdown_signal, static_file},
-    session::{SESSION_COOKIE, cookie, now},
+    session::{SESSION_COOKIE, Session, cookie, now, set_cookie},
 };
 use serde::Deserialize;
 
 use crate::{
     config::Config,
     oidc::{self, Client, Identity},
-    session::{self, LOGIN_COOKIE, Login, Session},
+    session::{LOGIN_COOKIE, Login},
 };
 
 /// So lange darf die Anmeldung beim Identity Provider dauern
@@ -45,6 +45,7 @@ struct AppState {
     client: Client,
     secret: Vec<u8>,
     session_seconds: u64,
+    max_seconds: u64,
 }
 
 type Shared = Arc<AppState>;
@@ -112,7 +113,7 @@ async fn login(State(state): State<Shared>, Query(query): Query<LoginQuery>) -> 
                 (header::LOCATION, url),
                 (
                     header::SET_COOKIE,
-                    session::set_cookie(LOGIN_COOKIE, &cookie, LOGIN_SECONDS),
+                    set_cookie(LOGIN_COOKIE, &cookie, LOGIN_SECONDS),
                 ),
             ],
         )
@@ -203,26 +204,41 @@ async fn callback(
         }
     };
     eprintln!("Angemeldet: {} ({})", identity.name, identity.subject);
+    let limit = now() + state.max_seconds;
     let session = Session {
-        expires: now() + state.session_seconds,
+        expires: (now() + state.session_seconds).min(limit),
         subject: identity.subject,
         name: identity.name,
+        seconds: state.session_seconds,
+        limit,
     };
     (
         AppendHeaders([
-            (
-                header::SET_COOKIE,
-                session::set_cookie(
-                    SESSION_COOKIE,
-                    &session.encode(&state.secret),
-                    state.session_seconds,
-                ),
-            ),
-            (header::SET_COOKIE, session::set_cookie(LOGIN_COOKIE, "", 0)),
+            (header::SET_COOKIE, session.set_cookie(&state.secret)),
+            (header::SET_COOKIE, set_cookie(LOGIN_COOKIE, "", 0)),
         ]),
         Redirect::to(&login.target),
     )
         .into_response()
+}
+
+/// Ziel der Anmeldung in einem neuen Tab, während im anderen noch Eingaben stehen
+/// (`sitzung.js` in common)
+async fn logged_in() -> Response {
+    let page = MessagePage {
+        title: "Angemeldet",
+        text: "Diesen Tab schließen und im anderen weiterarbeiten.",
+        link: "/".to_owned(),
+        link_label: "Zur Startseite",
+        issuer: None,
+    };
+    match page.render() {
+        Ok(html) => Html(html).into_response(),
+        Err(error) => {
+            eprintln!("Fehler: {error}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
 }
 
 /// Beendet die Sitzung in dieser Anwendung. Beim Identity Provider bleibt man angemeldet.
@@ -236,10 +252,7 @@ async fn logout(State(state): State<Shared>) -> Response {
     };
     match page.render() {
         Ok(html) => (
-            [(
-                header::SET_COOKIE,
-                session::set_cookie(SESSION_COOKIE, "", 0),
-            )],
+            [(header::SET_COOKIE, set_cookie(SESSION_COOKIE, "", 0))],
             Html(html),
         )
             .into_response(),
@@ -270,6 +283,7 @@ fn state(config: &Config) -> Shared {
         client: Client::new(config),
         secret: config.session_secret.clone(),
         session_seconds: config.session_hours * 3600,
+        max_seconds: config.session_max_days * 24 * 3600,
     })
 }
 
@@ -295,6 +309,7 @@ fn app(state: Shared) -> Router {
     Router::new()
         .route("/auth/anmelden", get(login))
         .route("/auth/callback", get(callback))
+        .route("/auth/angemeldet", get(logged_in))
         .route(
             "/auth/abmelden",
             get(|| async { Redirect::to("/") }).post(logout),

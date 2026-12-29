@@ -12,7 +12,10 @@ pub struct Config {
     /// Adresse der Anwendung, z. B. https://immobilien.vmtim.uk
     pub public_url: String,
     pub session_secret: Vec<u8>,
+    /// So lange gilt die Anmeldung nach der letzten Nutzung
     pub session_hours: u64,
+    /// Danach ist trotz Nutzung eine neue Anmeldung nötig
+    pub session_max_days: u64,
     pub port: u16,
 }
 
@@ -25,6 +28,11 @@ impl Config {
             (1..=24 * 30).contains(&session_hours),
             "SESSION_HOURS: 1 bis 720"
         );
+        let session_max_days = parse("SESSION_MAX_DAYS", "30")?;
+        ensure!(
+            (1..=365).contains(&session_max_days),
+            "SESSION_MAX_DAYS: 1 bis 365"
+        );
         Ok(Self {
             issuer,
             client_id: required("OIDC_CLIENT_ID")?,
@@ -34,6 +42,7 @@ impl Config {
             public_url,
             session_secret: session_secret()?,
             session_hours,
+            session_max_days,
             port: port()?,
         })
     }

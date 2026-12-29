@@ -7,7 +7,8 @@ Anmeldung für die Oberflächen von [immobilien-stack](https://github.com/TimSch
 1. Eine Oberfläche findet kein gültiges Sitzungs-Cookie und leitet nach `/auth/anmelden?zurueck=<Seite>` weiter.
 2. auth leitet zum Identity Provider weiter (Authorization Code Flow mit PKCE, `state` und `nonce`). Diese Werte merkt sich bis zur Rückkehr ein signiertes Cookie, das 10 Minuten gilt.
 3. Nach dem Login mit Passkey kommt der Browser zu `/auth/callback` zurück. auth löst den Code direkt beim Identity Provider ein und prüft das ID-Token: Aussteller, Empfänger, Ablauf, Nonce und, falls `OIDC_ALLOWED_GROUP` gesetzt ist, die Gruppe.
-4. auth setzt das Sitzungs-Cookie `__Host-immobilien_session` (HttpOnly, Secure, SameSite=Lax) und leitet zurück zur ursprünglichen Seite. Das Cookie enthält Ablaufzeit, Benutzer-ID und Namen, signiert mit HMAC-SHA256 und `SESSION_SECRET`. Jede Oberfläche prüft es selbst mit demselben Schlüssel, ohne auth zu fragen.
+4. auth setzt das Sitzungs-Cookie `__Host-immobilien_session` (HttpOnly, Secure, SameSite=Lax) und leitet zurück zur ursprünglichen Seite. Das Cookie enthält Ablaufzeit, Benutzer-ID, Namen, Dauer und die feste Grenze, signiert mit HMAC-SHA256 und `SESSION_SECRET`. Jede Oberfläche prüft es selbst mit demselben Schlüssel, ohne auth zu fragen, und verlängert es bei Nutzung.
+5. Läuft die Anmeldung ab, während ein Formular offen ist, führt sie in einem neuen Tab nach `/auth/angemeldet`. Im alten Tab geht es dann weiter.
 
 „Abmelden“ (`POST /auth/abmelden`) löscht das Sitzungs-Cookie. Beim Identity Provider bleibt man angemeldet.
 
@@ -22,7 +23,8 @@ Das ID-Token kommt direkt vom Token-Endpunkt über HTTPS mit geprüftem Zertifik
 | `PUBLIC_URL` | – | Adresse der Anwendung, z. B. `https://immobilien.vmtim.uk`. Callback ist `PUBLIC_URL/auth/callback` |
 | `SESSION_SECRET` | – | Schlüssel für die Cookies, mindestens 32 Zeichen, derselbe wie in den Oberflächen |
 | `OIDC_ALLOWED_GROUP` | leer | Nur Mitglieder dieser Gruppe (Claim `groups`) dürfen sich anmelden |
-| `SESSION_HOURS` | `12` | Gültigkeit einer Anmeldung |
+| `SESSION_HOURS` | `12` | So viele Stunden gilt eine Anmeldung nach der letzten Nutzung |
+| `SESSION_MAX_DAYS` | `30` | Spätestens nach so vielen Tagen ist eine neue Anmeldung nötig |
 | `PORT` | `8080` | Port im Container |
 
 Beim Start prüft auth, ob der Identity Provider erreichbar ist, und schreibt das Ergebnis ins Log.
