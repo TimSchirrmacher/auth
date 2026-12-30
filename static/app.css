@@ -1,4 +1,4 @@
-/* Eigene Regeln, zusätzlich zu basis.css aus immobilien-stack/common */
+/* Eigene Regeln, zusätzlich zu basis.css aus frame */
 
 main.narrow { max-width: 560px; padding-top: 64px; }
 main.narrow .panel { display: grid; gap: 12px; }

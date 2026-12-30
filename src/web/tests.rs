@@ -356,13 +356,11 @@ async fn pages_are_complete_and_protected() {
     );
     assert_eq!(page.header("cache-control"), "no-store");
     assert_eq!(page.header("x-frame-options"), "DENY");
-    for file in ["basis.css", "app.css", "favicon.svg"] {
-        let path = format!("/auth/static/{file}");
-        assert!(page.html().contains(&path), "{file}");
-        let file = setup.browser.get(&path).await;
-        assert_eq!(file.status, StatusCode::OK);
-        assert_eq!(file.header("cache-control"), "private, max-age=3600");
-    }
+    assert!(page.html().contains("/rahmen/basis.css"));
+    assert!(page.html().contains("/auth/static/app.css"));
+    let file = setup.browser.get("/auth/static/app.css").await;
+    assert_eq!(file.status, StatusCode::OK);
+    assert_eq!(file.header("cache-control"), "private, max-age=3600");
     assert_eq!(setup.browser.get("/auth/health").await.status, 200);
     assert_eq!(setup.browser.get("/auth/fehlt").await.status, 404);
 }

@@ -13,7 +13,7 @@ use axum::{
     routing::get,
 };
 use common::{
-    http::{BASIS_CSS, favicon, is_same_origin, local_path, shutdown_signal, static_file},
+    http::{is_same_origin, local_path, shutdown_signal, static_file},
     session::{SESSION_COOKIE, Session, cookie, now, set_cookie},
 };
 use serde::Deserialize;
@@ -316,14 +316,9 @@ fn app(state: Shared) -> Router {
         )
         .route("/auth/health", get(|| async { StatusCode::OK }))
         .route(
-            "/auth/static/basis.css",
-            get(|| async { static_file(CSS, BASIS_CSS) }),
-        )
-        .route(
             "/auth/static/app.css",
             get(|| async { static_file(CSS, include_str!("../static/app.css")) }),
         )
-        .route("/auth/static/favicon.svg", get(|| async { favicon() }))
         .fallback(|| async { (StatusCode::NOT_FOUND, "Diese Seite gibt es nicht.") })
         .layer(middleware::from_fn(guard))
         .with_state(state)
