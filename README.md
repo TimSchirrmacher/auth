@@ -39,6 +39,10 @@ Gebaut wird mit dem Skript aus [immobilien-stack](https://github.com/TimSchirrma
 
 ## Changelog
 
+### 0.2.1 (2026-12-30)
+
+- Gestaltung kommt vom Service frame
+
 ### 0.2.0 (2026-12-29)
 
 - Die Anmeldung gilt SESSION_HOURS nach der letzten Nutzung, höchstens SESSION_MAX_DAYS
